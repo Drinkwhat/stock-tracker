@@ -4,6 +4,10 @@ const REDIRECT_URI = `${location.origin}/`;
 // Kept in memory only; a reload signs in again silently through the Cognito session.
 let idToken = null;
 let previewRows = [];
+// True in the small window opened by the bookmarklet: it shows one stock and closes after saving.
+let popup = false;
+// Every save replaces the whole list, so other open tabs must reload or they would undo it.
+const saves = new BroadcastChannel("watchlist-saved");
 
 const $ = (id) => document.getElementById(id);
 
@@ -229,7 +233,7 @@ function updateChanges() {
   const count = pendingChanges();
   $("changes").textContent = count === 0 ? "" : `${count} unsaved ${count === 1 ? "change" : "changes"}`;
   $("save-watchlist").disabled = count === 0;
-  $("discard-watchlist").disabled = count === 0;
+  $("discard-watchlist").disabled = count === 0 && !popup;
   $("savebar").hidden = count === 0 && !$("watchlist-status").textContent;
   $("watchlist").hidden = $("watchlist-rows").rows.length === 0 && !$("upload").hidden;
 }
@@ -302,7 +306,8 @@ function addStock() {
 
 // Reads the current TradingView symbol: symbol pages carry it in the path (/symbols/NYSE-HAL/); on charts the URL
 // goes stale when the symbol changes, so the ticker comes from the tab title ("HAL 21.5 ▲") and the exchange
-// from the legend's "NYSE — New York Stock Exchange" tooltip. Opens this site with ?add=NYSE:HAL.
+// from the legend's "NYSE — New York Stock Exchange" tooltip. Opens this site with ?add=NYSE:HAL in a
+// small window, reused by the next click from the same TradingView tab.
 const bookmarklet = () =>
   "javascript:(()=>{" +
   "if(!location.hostname.endsWith('tradingview.com'))return alert('Open a stock on TradingView first.');" +
@@ -311,7 +316,8 @@ const bookmarklet = () =>
   "const x=[...document.querySelectorAll('[title]')].map(e=>e.title).find(v=>/^[A-Z]+ \\u2014 /.test(v));" +
   "const s=p?p[1]+':'+p[2]:t?(x?x.split(' ')[0]+':':'')+t[1]:'';" +
   "if(!s)return alert('Open a stock on TradingView first.');" +
-  `open('${location.origin}/?add='+encodeURIComponent(s))` +
+  `const w=open('${location.origin}/?popup=1&add='+encodeURIComponent(s),'stock-tracker','popup,width=480,height=400');` +
+  "if(w)w.focus()" +
   "})()";
 
 async function addFromTradingView(tvSymbol) {
@@ -327,11 +333,13 @@ async function addFromTradingView(tvSymbol) {
   if (existing) {
     $("filter").value = match.symbol;
     applyFilter();
+    existing.classList.add("picked");
     field(existing, "targetPrice").focus();
     return setWatchlistStatus(`${match.symbol} is already in your watchlist.`);
   }
 
   const row = watchlistRow({ name: match?.name ?? symbol, ticker: match?.symbol ?? "", targetPrice: "", firstFlaggedAt: null }, true);
+  row.classList.add("picked");
   $("watchlist-rows").append(row);
   if (match) {
     attachCandidates(field(row, "ticker"), candidates, row.querySelector(".chart"));
@@ -369,6 +377,8 @@ async function saveWatchlist() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ items }),
     });
+    saves.postMessage(null);
+    if (popup) setTimeout(() => window.close(), 1200);
     await loadWatchlist();
     const message = `Saved. Your watchlist has ${saved} ${saved === 1 ? "stock" : "stocks"}.`;
     setWatchlistStatus(message);
@@ -385,6 +395,7 @@ async function saveWatchlist() {
 }
 
 async function discardChanges() {
+  if (popup) return window.close();
   await loadWatchlist();
 }
 
@@ -507,6 +518,7 @@ async function save() {
     });
     $("preview").hidden = true;
     $("file").value = "";
+    saves.postMessage(null);
     await loadWatchlist();
     setStatus(`Watchlist saved: ${saved} stocks.`);
   } catch (err) {
@@ -545,11 +557,17 @@ async function main() {
     }
   });
   addEventListener("beforeunload", (event) => {
-    if (!$("app").hidden && pendingChanges() > 0) event.preventDefault();
+    if (!popup && !$("app").hidden && pendingChanges() > 0) event.preventDefault();
   });
   $("file").addEventListener("change", (event) => {
     const file = event.target.files[0];
     if (file) previewFile(file).catch((err) => setStatus(err.message, true));
+  });
+
+  saves.addEventListener("message", () => {
+    if (!idToken || !$("preview").hidden) return;
+    if (pendingChanges() === 0) loadWatchlist().catch((err) => setWatchlistStatus(err.message, true));
+    else setWatchlistStatus("The list was changed in another window. Discard to load it; saving here would undo that change.", true);
   });
 
   $("bookmarklet").href = bookmarklet();
@@ -561,6 +579,10 @@ async function main() {
   const params = new URLSearchParams(location.search);
   // Survives the sign-in redirect, which drops the query string.
   if (params.has("add")) sessionStorage.setItem("pendingAdd", params.get("add"));
+  if (params.has("popup")) sessionStorage.setItem("popup", "1");
+  popup = sessionStorage.getItem("popup") !== null;
+  document.body.classList.toggle("popup", popup);
+  if (popup) $("discard-watchlist").textContent = "Close";
   if (params.has("code")) await completeSignIn(params);
   if (params.has("error")) {
     sessionStorage.removeItem("pendingAdd");

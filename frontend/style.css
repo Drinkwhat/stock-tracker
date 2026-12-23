@@ -622,6 +622,16 @@ select.candidates {
   }
 }
 
+/* --- Bookmarklet window: only the chosen stock and the save bar --- */
+
+.popup :is(.section-head, .hint, #sign-out, #no-match, #watchlist-rows tr:not(.picked)) {
+  display: none;
+}
+
+.popup section {
+  margin-top: var(--space-2);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

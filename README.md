@@ -44,7 +44,8 @@ Prices are checked Monday to Friday (Europe/Rome time):
   namesake abroad (HAL → India's NSE). Stocks saved before this have no link until the
   list is saved again.
 - **Bookmarklet:** "➕ Stock Tracker", dragged to the bookmarks bar, reads the stock on
-  the current TradingView page and opens the site with it pre-filled. On charts it reads
+  the current TradingView page and opens it in a small window that only asks for the
+  target and closes after saving; other open tabs of the site reload the list. On charts it reads
   the tab title and the legend's exchange, because the chart URL does not follow symbol
   changes.
 - Works on phones: each stock becomes a compact block below 640 px.
