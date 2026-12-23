@@ -129,7 +129,9 @@ export function tradingViewUrl(ticker: string, yahooExchange?: string): string |
   // Yahoo writes share classes with a dash (BRK-B), TradingView with a dot (BRK.B), or an underscore in
   // Copenhagen and India (PAAL_B).
   const tvSymbol = symbol.replaceAll("-", suffix === "CO" || suffix === "NS" ? "_" : ".");
-  return `https://www.tradingview.com/symbols/${encodeURIComponent(`${prefix}-${tvSymbol}`)}/`;
+  // London pads two-letter symbols with a dot (BP.).
+  const padded = suffix === "L" && tvSymbol.length === 2 ? `${tvSymbol}.` : tvSymbol;
+  return `https://www.tradingview.com/symbols/${encodeURIComponent(`${prefix}-${padded}`)}/`;
 }
 
 // TradingView exchange prefix → possible Yahoo suffixes. Euronext is one prefix for four markets.
@@ -138,6 +140,7 @@ const YAHOO_SUFFIXES: Record<string, string[]> = {
   NASDAQ: [""],
   AMEX: [""],
   CBOE: [""],
+  BATS: [""],
   MIL: [".MI"],
   EURONEXT: [".PA", ".AS", ".BR", ".LS"],
   LSE: [".L"],
@@ -161,8 +164,9 @@ export async function candidatesForTradingView(
   const suffixes = prefix ? YAHOO_SUFFIXES[prefix] : undefined;
   if (!suffixes) return [];
   // Share classes: TradingView BRK.B / BT.A / PAAL_B, Yahoo BRK-B / BT-A.L / PAAL-B.CO.
-  const base = symbol.replace(/[._]/g, "-");
-  const wanted = `/symbols/${prefix}-${symbol}/`;
+  const base = symbol.replace(/\.$/, "").replace(/[._]/g, "-");
+  // Charts label every US stock BATS, the feed they use, whatever its listing exchange.
+  const wanted = prefix === "BATS" ? `-${symbol}/` : `/symbols/${prefix}-${symbol}/`;
   const quotes = await Promise.allSettled(suffixes.map((suffix) => fetchOne(base + suffix)));
   return quotes.flatMap((result, i) => {
     if (result.status !== "fulfilled") return [];

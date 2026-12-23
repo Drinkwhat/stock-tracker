@@ -1,5 +1,5 @@
 import { mapWithConcurrency } from "./concurrency.ts";
-import { batchWrite, queryUserItems, type StoredItem } from "./db.ts";
+import { batchWrite, queryUserItems, versionOf, type StoredItem } from "./db.ts";
 import { bodyText, json, userIdOf, type AuthedEvent } from "./http.ts";
 import { fetchQuote } from "./prices.ts";
 import { MAX_ITEMS, MAX_NAME_LENGTH, TICKER_PATTERN } from "./watchlist-csv.ts";
@@ -70,7 +70,12 @@ export async function handler(event: AuthedEvent) {
   if ("error" in validation) return json(422, validation);
 
   const userId = userIdOf(event);
-  const { puts, deletes } = planReplace(userId, await queryUserItems(userId), validation.items);
+  const existing = await queryUserItems(userId);
+  // The body replaces the whole list, so one built on an outdated copy would undo newer changes.
+  if ((body as { version?: unknown }).version !== versionOf(existing)) {
+    return json(409, { error: "The list was changed elsewhere. Reload the page and try again." });
+  }
+  const { puts, deletes } = planReplace(userId, existing, validation.items);
 
   await addUsExchanges(puts);
 

@@ -4,9 +4,11 @@ const REDIRECT_URI = `${location.origin}/`;
 // Kept in memory only; a reload signs in again silently through the Cognito session.
 let idToken = null;
 let previewRows = [];
+// Fingerprint of the list on screen; the server refuses a save based on an older list.
+let version = null;
 // True in the small window opened by the bookmarklet: it shows one stock and closes after saving.
 let popup = false;
-// Every save replaces the whole list, so other open tabs must reload or they would undo it.
+// Tells the other open tabs to show what was just saved.
 const saves = new BroadcastChannel("watchlist-saved");
 
 const $ = (id) => document.getElementById(id);
@@ -121,7 +123,9 @@ const setWatchlistStatus = (message, isError = false) => {
 };
 
 async function loadWatchlist() {
-  const { watchlist } = await api("watchlist");
+  const latest = await api("watchlist");
+  const { watchlist } = latest;
+  version = latest.version;
   watchlist.sort((a, b) => a.name.localeCompare(b.name));
   $("watchlist-rows").replaceChildren(...watchlist.map((item) => watchlistRow(item)));
   applyFilter();
@@ -210,6 +214,10 @@ function toggleRemoved(row, button, label) {
   button.setAttribute("aria-label", removed ? `Keep ${label}` : `Remove ${label}`);
   updateChanges();
 }
+
+const isTouched = (row) =>
+  row.matches(".new, .removed") ||
+  [...row.querySelectorAll("input")].some((input) => input.value.trim() !== input.dataset.saved);
 
 function pendingChanges() {
   let count = 0;
@@ -305,17 +313,18 @@ function addStock() {
 // --- Add from TradingView (bookmarklet) ---
 
 // Reads the current TradingView symbol: symbol pages carry it in the path (/symbols/NYSE-HAL/); on charts the URL
-// goes stale when the symbol changes, so the ticker comes from the tab title ("HAL 21.5 ▲") and the exchange
-// from the legend's "NYSE — New York Stock Exchange" tooltip. Opens this site with ?add=NYSE:HAL in a
-// small window, reused by the next click from the same TradingView tab.
+// goes stale when the symbol changes, so it comes from the chart canvas label ("Chart for EURONEXT_DLY:ADP, 1 day"),
+// checked against the tab title ("ADP 121.1 ▲"). Never guesses the exchange: ADP is a different company in the US.
+// Opens this site with ?add=EURONEXT:ADP in a small window, reused by the next click from the same TradingView tab.
 const bookmarklet = () =>
   "javascript:(()=>{" +
   "if(!location.hostname.endsWith('tradingview.com'))return alert('Open a stock on TradingView first.');" +
   "const p=location.pathname.match(/\\/symbols\\/([A-Z]+)-([^/]+)/);" +
   "const t=document.title.match(/^([A-Z0-9._]+)\\s/);" +
-  "const x=[...document.querySelectorAll('[title]')].map(e=>e.title).find(v=>/^[A-Z]+ \\u2014 /.test(v));" +
-  "const s=p?p[1]+':'+p[2]:t?(x?x.split(' ')[0]+':':'')+t[1]:'';" +
-  "if(!s)return alert('Open a stock on TradingView first.');" +
+  "const c=[...document.querySelectorAll('canvas[aria-label]')]" +
+  ".map(e=>e.getAttribute('aria-label').match(/([A-Z]+)(?:_[A-Z]+)*:([A-Z0-9._]+)/)).find(m=>m&&t&&m[2]===t[1]);" +
+  "const s=p?p[1]+':'+p[2]:c?c[1]+':'+c[2]:'';" +
+  "if(!s)return alert('Could not read the stock. Open one on TradingView, wait for the chart to load and try again.');" +
   `const w=open('${location.origin}/?popup=1&add='+encodeURIComponent(s),'stock-tracker','popup,width=480,height=400');` +
   "if(w)w.focus()" +
   "})()";
@@ -323,10 +332,11 @@ const bookmarklet = () =>
 async function addFromTradingView(tvSymbol) {
   const symbol = tvSymbol.split(":").pop();
   $("upload").hidden = true;
+  if (!tvSymbol.includes(":")) {
+    return setWatchlistStatus("Your bookmark is out of date: delete it and drag it again from the site.", true);
+  }
   setWatchlistStatus(`Looking up ${tvSymbol}…`);
-  const { candidates } = tvSymbol.includes(":")
-    ? await api(`watchlist/search?${new URLSearchParams({ tv: tvSymbol })}`)
-    : { candidates: [] };
+  const { candidates } = await api(`watchlist/search?${new URLSearchParams({ tv: tvSymbol })}`);
   const match = candidates[0];
 
   const existing = [...$("watchlist-rows").rows].find((row) => match && field(row, "ticker").value === match.symbol);
@@ -345,11 +355,8 @@ async function addFromTradingView(tvSymbol) {
     attachCandidates(field(row, "ticker"), candidates, row.querySelector(".chart"));
     setWatchlistStatus(`Added ${match.symbol} (${match.name}). Enter the target and save.`);
   } else {
-    await suggestTickers(symbol, field(row, "ticker"), row.querySelector(".chart"));
-    if (tvSymbol.includes(":")) {
-      const exchange = tvSymbol.split(":")[0];
-      setWatchlistStatus(`${exchange} isn't a supported exchange, so here are the closest matches for ${symbol}. Check the chart.`);
-    }
+    // No guess by name: a namesake on another exchange would be saved as the wrong company.
+    setWatchlistStatus(`${tvSymbol} was not found on a supported exchange. Enter the ticker by hand.`, true);
   }
   updateChanges();
   row.scrollIntoView({ block: "center" });
@@ -357,25 +364,35 @@ async function addFromTradingView(tvSymbol) {
 }
 
 async function saveWatchlist() {
-  const rows = [...$("watchlist-rows").rows].filter((row) => !row.classList.contains("removed"));
+  let rows = [...$("watchlist-rows").rows].filter((row) => !row.classList.contains("removed"));
   rows.forEach((row) => row.querySelectorAll("input").forEach((i) => i.classList.remove("invalid")));
 
-  const items = rows.map((row) => ({
-    name: field(row, "name").value,
-    ticker: field(row, "ticker").value,
-    // Accept Italian decimals ("16,3"); anything unparseable is rejected by the server.
-    targetPrice: Number(field(row, "targetPrice").value.trim().replace(",", ".")) || null,
-  }));
-  if (items.length === 0 && !confirm("Remove every stock from your watchlist?")) return;
+  if (rows.length === 0 && !confirm("Remove every stock from your watchlist?")) return;
 
   const button = $("save-watchlist");
   button.disabled = true;
   button.textContent = "Saving…";
+  let items = [];
   try {
+    // Apply only the rows touched here to the latest list, so changes saved from another tab or device are kept.
+    const latest = await api("watchlist");
+    const touched = [...$("watchlist-rows").rows].filter(isTouched);
+    const replaced = new Set(touched.filter((row) => !row.classList.contains("new")).map((row) => field(row, "ticker").dataset.saved));
+    // Touched rows come first so that error indexes match them.
+    rows = touched.filter((row) => !row.classList.contains("removed"));
+    items = rows.map((row) => ({
+      name: field(row, "name").value,
+      ticker: field(row, "ticker").value,
+      // Accept Italian decimals ("16,3"); anything unparseable is rejected by the server.
+      targetPrice: Number(field(row, "targetPrice").value.trim().replace(",", ".")) || null,
+    }));
+    for (const { name, ticker, targetPrice } of latest.watchlist) {
+      if (!replaced.has(ticker)) items.push({ name, ticker, targetPrice });
+    }
     const { saved } = await api("watchlist", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ items, version: latest.version }),
     });
     saves.postMessage(null);
     if (popup) setTimeout(() => window.close(), 1200);
@@ -385,9 +402,17 @@ async function saveWatchlist() {
     setTimeout(() => $("watchlist-status").textContent === message && setWatchlistStatus(""), 4000);
   } catch (err) {
     const details = err.body?.details ?? [];
-    for (const detail of details) field(rows[detail.index], detail.field)?.classList.add("invalid");
-    rows[details[0]?.index]?.querySelector(".invalid")?.focus();
-    setWatchlistStatus(details.length ? "Fix the fields marked in red. Tickers must be unique." : err.message, true);
+    const duplicate = details.find((d) => d.duplicateOf !== undefined);
+    // The touched row comes first, so on a duplicate it is the one the server reports as the original.
+    for (const detail of details) {
+      const row = rows[detail.index] ?? rows[detail.duplicateOf];
+      if (row) field(row, detail.field).classList.add("invalid");
+    }
+    $("watchlist-rows").querySelector(".invalid")?.focus();
+    const message = duplicate
+      ? `${items[duplicate.index].ticker.trim().toUpperCase()} is already in the list as “${items[duplicate.index].name}”.`
+      : "Fix the fields marked in red. Targets must be plain numbers, such as 16,3.";
+    setWatchlistStatus(details.length ? message : err.message, true);
   } finally {
     button.textContent = "Save changes";
     updateChanges();
@@ -513,6 +538,7 @@ async function save() {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        version,
         items: entries.map((e) => ({ name: e.row.name, ticker: e.ticker, targetPrice: e.row.targetPrice })),
       }),
     });
@@ -567,7 +593,6 @@ async function main() {
   saves.addEventListener("message", () => {
     if (!idToken || !$("preview").hidden) return;
     if (pendingChanges() === 0) loadWatchlist().catch((err) => setWatchlistStatus(err.message, true));
-    else setWatchlistStatus("The list was changed in another window. Discard to load it; saving here would undo that change.", true);
   });
 
   $("bookmarklet").href = bookmarklet();

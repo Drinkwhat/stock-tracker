@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   BatchWriteCommand,
@@ -29,6 +30,12 @@ export async function queryUserItems(userId: string): Promise<StoredItem[]> {
     lastKey = page.LastEvaluatedKey;
   } while (lastKey);
   return items;
+}
+
+/** Fingerprint of what the user can edit; alert state is left out so an alert run does not count as a change. */
+export function versionOf(items: StoredItem[]): string {
+  const rows = items.map((i) => JSON.stringify([i.ticker, i.name, i.targetPrice])).sort();
+  return createHash("sha256").update(rows.join("\n")).digest("hex");
 }
 
 const BATCH_SIZE = 25;

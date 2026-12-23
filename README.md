@@ -35,6 +35,8 @@ Prices are checked Monday to Friday (Europe/Rome time):
 - **Editing:** name, ticker and target are edited inline; removals can be undone until
   saved. A sticky bar counts unsaved changes and holds Save / Discard, and leaving the
   page with unsaved changes asks for confirmation.
+- **Several tabs or devices:** saving applies only the rows edited in that tab to the latest
+  list, so an outdated tab never undoes changes made elsewhere.
 - **Ticker lookup:** typing a new stock's name searches Yahoo; when several listings
   match, a dropdown lists them with a TradingView chart link to check the right one.
 - **Search:** filters the list by name or ticker (`/` focuses it, `Esc` clears it);
@@ -46,7 +48,7 @@ Prices are checked Monday to Friday (Europe/Rome time):
 - **Bookmarklet:** "➕ Stock Tracker", dragged to the bookmarks bar, reads the stock on
   the current TradingView page and opens it in a small window that only asks for the
   target and closes after saving; other open tabs of the site reload the list. On charts it reads
-  the tab title and the legend's exchange, because the chart URL does not follow symbol
+  the tab title and the chart's label, because the chart URL does not follow symbol
   changes.
 - Works on phones: each stock becomes a compact block below 640 px.
 
@@ -69,7 +71,8 @@ EventBridge Scheduler ──► Alerts Lambda ──► DynamoDB (watchlists, al
 - `backend/`: Lambda handlers.
   - `POST /watchlist/preview` parses the CSV and resolves tickers; it stores nothing.
   - `PUT /watchlist` validates the confirmed list and replaces the caller's watchlist,
-    looking up the Yahoo exchange of new US tickers for their TradingView links.
+    looking up the Yahoo exchange of new US tickers for their TradingView links. It needs
+    the `version` returned by `GET /watchlist` and answers 409 if the list changed since.
   - `GET /watchlist` returns the caller's watchlist.
   - `GET /watchlist/search?q=` looks up tickers by name when a stock is added by hand;
     `?tv=NYSE:HAL` resolves a TradingView symbol for the "➕ Stock Tracker" bookmarklet, which

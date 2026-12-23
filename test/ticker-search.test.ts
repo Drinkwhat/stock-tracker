@@ -75,6 +75,7 @@ test("maps Yahoo tickers to TradingView pages", () => {
   assert.equal(tradingViewUrl("ENEL.MI"), `${tv}MIL-ENEL/`);
   assert.equal(tradingViewUrl("ATE.PA"), `${tv}EURONEXT-ATE/`);
   assert.equal(tradingViewUrl("BT-A.L"), `${tv}LSE-BT.A/`);
+  assert.equal(tradingViewUrl("BP.L"), `${tv}LSE-BP./`);
   assert.equal(tradingViewUrl("PAAL-B.CO"), `${tv}OMXCOP-PAAL_B/`);
   assert.equal(tradingViewUrl("CDR.WA"), `${tv}GPW-CDR/`);
   assert.equal(tradingViewUrl("INFY.NS"), `${tv}NSE-INFY/`);
@@ -87,6 +88,7 @@ test("maps Yahoo tickers to TradingView pages", () => {
 test("resolves TradingView symbols to the Yahoo listing with the same TradingView page", async () => {
   const listed: Record<string, { exchange: string; name: string }> = {
     "ATE.PA": { exchange: "PAR", name: "Alten S.A." },
+    "BP.L": { exchange: "LSE", name: "BP p.l.c." },
     "PAAL-B.CO": { exchange: "CPH", name: "Per Aarsleff Holding A/S" },
     HAL: { exchange: "NYQ", name: "Halliburton Company" },
     "BRK-B": { exchange: "NYQ", name: "Berkshire Hathaway Inc." },
@@ -99,7 +101,9 @@ test("resolves TradingView symbols to the Yahoo listing with the same TradingVie
   assert.deepEqual(await symbols("EURONEXT:ATE"), ["ATE.PA"]);
   assert.deepEqual(await symbols("NYSE:HAL"), ["HAL"]);
   assert.deepEqual(await symbols("NYSE:BRK.B"), ["BRK-B"]);
+  assert.deepEqual(await symbols("LSE:BP."), ["BP.L"]);
   assert.deepEqual(await symbols("OMXCOP:PAAL_B"), ["PAAL-B.CO"]);
+  assert.deepEqual(await symbols("BATS:HAL"), ["HAL"], "charts label US stocks BATS");
   assert.deepEqual(await symbols("NASDAQ:HAL"), [], "exchange must match");
   assert.deepEqual(await symbols("TSE:7203"), [], "unsupported exchange");
 });

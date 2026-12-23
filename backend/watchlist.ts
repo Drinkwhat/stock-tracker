@@ -1,4 +1,4 @@
-import { queryUserItems } from "./db.ts";
+import { queryUserItems, versionOf } from "./db.ts";
 import { json, userIdOf, type AuthedEvent } from "./http.ts";
 import { tradingViewUrl } from "./ticker-search.ts";
 
@@ -11,5 +11,5 @@ export async function handler(event: AuthedEvent) {
     firstFlaggedAt: item.firstFlaggedAt ?? null,
     tradingViewUrl: tradingViewUrl(item.ticker, item.exchange as string | undefined),
   }));
-  return json(200, { watchlist });
+  return json(200, { watchlist, version: versionOf(items) });
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { planReplace, validateItems } from "../backend/save.ts";
+import { versionOf } from "../backend/db.ts";
 
 test("accepts a valid list and normalizes tickers", () => {
   assert.deepEqual(validateItems({ items: [{ name: " Clorox ", ticker: "clx", targetPrice: 66.2 }] }), {
@@ -58,4 +59,12 @@ test("keeps alert state only when the target price is unchanged, and the exchang
     { userId: "u1", ticker: "ANIK", name: "Anika", targetPrice: 14 },
   ]);
   assert.deepEqual(deletes, ["BAX"]);
+});
+
+test("list version ignores order and alert state but changes with every user edit", () => {
+  const a = { userId: "u", ticker: "KEY", name: "KeyCorp", targetPrice: 7.9 };
+  const b = { userId: "u", ticker: "BP", name: "BP", targetPrice: 33.2 };
+  assert.equal(versionOf([a, b]), versionOf([{ ...b, band: "wide", firstFlaggedAt: "2026-12-23" }, a]));
+  assert.notEqual(versionOf([a, b]), versionOf([{ ...a, targetPrice: 0.53 }, b]));
+  assert.notEqual(versionOf([a, b]), versionOf([a]));
 });
