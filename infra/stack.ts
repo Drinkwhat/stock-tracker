@@ -6,6 +6,7 @@ import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin, S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
@@ -207,7 +208,7 @@ export class StockTrackerStack extends Stack {
     if (typeof senderEmail !== "string" || !senderEmail.includes("@")) {
       throw new Error("Pass the alert sender address with: cdk deploy -c senderEmail=you@example.com");
     }
-    const senderIdentity = new ses.EmailIdentity(this, "SenderIdentity", {
+    new ses.EmailIdentity(this, "SenderIdentity", {
       identity: ses.Identity.email(senderEmail),
     });
 
@@ -218,7 +219,14 @@ export class StockTrackerStack extends Stack {
     alertsFn.configureAsyncInvoke({ retryAttempts: 0 });
     table.grantReadWriteData(alertsFn);
     userPool.grant(alertsFn, "cognito-idp:ListUsers");
-    senderIdentity.grantSendEmail(alertsFn);
+    // In the SES sandbox, IAM also checks the recipient's identity, so allow any identity but only this sender.
+    alertsFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ses:SendEmail"],
+        resources: [this.formatArn({ service: "ses", resource: "identity", resourceName: "*" })],
+        conditions: { StringEquals: { "ses:FromAddress": senderEmail } },
+      }),
+    );
 
     const schedule = (id: string, cron: scheduler.CronOptionsWithTimezone, kind: RunKind) =>
       new scheduler.Schedule(this, id, {
