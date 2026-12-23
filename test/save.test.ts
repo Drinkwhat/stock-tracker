@@ -42,9 +42,9 @@ test("reports every invalid item, including duplicate tickers", () => {
   });
 });
 
-test("keeps alert state only when the target price is unchanged, and the exchange always", () => {
+test("keeps alert state and target date only when the target price is unchanged, and the exchange always", () => {
   const existing = [
-    { userId: "u1", ticker: "CLX", name: "Clorox", targetPrice: 66.2, firstFlaggedAt: "2026-09-20" },
+    { userId: "u1", ticker: "CLX", name: "Clorox", targetPrice: 66.2, targetUpdatedAt: "2026-08-11", firstFlaggedAt: "2026-09-20" },
     { userId: "u1", ticker: "KSS", name: "Kohl's", targetPrice: 13.4, firstFlaggedAt: "2026-09-21", exchange: "NYQ" },
     { userId: "u1", ticker: "BAX", name: "Baxter", targetPrice: 16.3 },
   ];
@@ -52,11 +52,11 @@ test("keeps alert state only when the target price is unchanged, and the exchang
     { name: "Clorox Co", ticker: "CLX", targetPrice: 66.2 },
     { name: "Kohl's", ticker: "KSS", targetPrice: 12 },
     { name: "Anika", ticker: "ANIK", targetPrice: 14 },
-  ]);
+  ], "2026-12-23");
   assert.deepEqual(puts, [
-    { userId: "u1", ticker: "CLX", name: "Clorox Co", targetPrice: 66.2, firstFlaggedAt: "2026-09-20" },
-    { userId: "u1", ticker: "KSS", name: "Kohl's", targetPrice: 12, exchange: "NYQ" },
-    { userId: "u1", ticker: "ANIK", name: "Anika", targetPrice: 14 },
+    { userId: "u1", ticker: "CLX", name: "Clorox Co", targetPrice: 66.2, targetUpdatedAt: "2026-08-11", firstFlaggedAt: "2026-09-20" },
+    { userId: "u1", ticker: "KSS", name: "Kohl's", targetPrice: 12, exchange: "NYQ", targetUpdatedAt: "2026-12-23" },
+    { userId: "u1", ticker: "ANIK", name: "Anika", targetPrice: 14, targetUpdatedAt: "2026-12-23" },
   ]);
   assert.deepEqual(deletes, ["BAX"]);
 });

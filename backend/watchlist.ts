@@ -8,6 +8,7 @@ export async function handler(event: AuthedEvent) {
     ticker: item.ticker,
     name: item.name,
     targetPrice: item.targetPrice,
+    targetUpdatedAt: item.targetUpdatedAt ?? null,
     firstFlaggedAt: item.firstFlaggedAt ?? null,
     tradingViewUrl: tradingViewUrl(item.ticker, item.exchange as string | undefined),
   }));

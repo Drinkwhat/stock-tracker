@@ -114,6 +114,7 @@ const ICON_REMOVE =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>';
 const ICON_UNDO =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L3.5 8.5 7 12M4 8.5h7.5a4.5 4.5 0 010 9H9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const targetDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const flaggedDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 const field = (row, name) => row.querySelector(`[data-field="${name}"]`);
@@ -169,6 +170,7 @@ function watchlistRow(item, isNew = !item) {
       { className: "c-target num" },
       input("targetPrice", `Target in EUR for ${label}`, item.targetPrice, { placeholder: "Target", inputMode: "decimal" }),
     ),
+    el("td", { className: "c-date" }, item.targetUpdatedAt ? targetDate.format(new Date(`${item.targetUpdatedAt}T12:00`)) : ""),
     el("td", { className: "c-flag" }, flagged),
     el("td", { className: "c-remove" }, remove),
   );

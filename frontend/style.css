@@ -505,6 +505,15 @@ tr:hover .cell-input:not(:disabled),
   width: 8rem;
 }
 
+.editable .c-date {
+  width: 8rem;
+}
+
+.editable td.c-date {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
 .editable .c-flag {
   width: 8.5rem;
 }
@@ -677,7 +686,8 @@ select.candidates {
     grid-template-areas:
       "name name remove"
       "ticker target target"
-      "chart flag flag";
+      "chart date date"
+      "flag flag flag";
     gap: var(--space-1) var(--space-2);
     padding: var(--space-3) 0;
     border-bottom: 1px solid var(--border);
@@ -708,6 +718,16 @@ select.candidates {
   .editable .c-chart {
     grid-area: chart;
     align-self: center;
+  }
+
+  .editable .c-date {
+    grid-area: date;
+    align-self: center;
+    text-align: right;
+  }
+
+  .editable .c-date::before {
+    content: "Target changed ";
   }
 
   .editable .c-flag {

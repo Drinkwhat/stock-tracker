@@ -37,6 +37,7 @@ Prices are checked Monday to Friday (Europe/Rome time):
   page with unsaved changes asks for confirmation.
 - **Several tabs or devices:** saving applies only the rows edited in that tab to the latest
   list, so an outdated tab never undoes changes made elsewhere.
+- **Target date:** each stock shows when its target last changed.
 - **Ticker lookup:** typing a new stock's name searches Yahoo; when several listings
   match, a dropdown lists them with a TradingView chart link to check the right one.
 - **Search:** filters the list by name or ticker (`/` focuses it, `Esc` clears it);

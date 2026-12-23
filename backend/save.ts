@@ -44,12 +44,12 @@ export function validateItems(body: unknown): { items: WatchlistItem[] } | { err
   return errors.length > 0 ? { error: "Invalid items", details: errors } : { items };
 }
 
-// Alert state survives a re-upload only when the ticker keeps the same target price.
-export function planReplace(userId: string, existing: StoredItem[], incoming: WatchlistItem[]) {
+// Alert state and the target date survive a save only when the ticker keeps the same target price.
+export function planReplace(userId: string, existing: StoredItem[], incoming: WatchlistItem[], today: string) {
   const previous = new Map(existing.map((item) => [item.ticker, item]));
   const puts: StoredItem[] = incoming.map((item) => {
     const prev = previous.get(item.ticker);
-    const state = prev && prev.targetPrice === item.targetPrice ? prev : {};
+    const state = prev && prev.targetPrice === item.targetPrice ? prev : { targetUpdatedAt: today };
     const exchange = prev?.exchange === undefined ? {} : { exchange: prev.exchange };
     return { ...state, ...exchange, userId, ticker: item.ticker, name: item.name, targetPrice: item.targetPrice };
   });
@@ -75,7 +75,8 @@ export async function handler(event: AuthedEvent) {
   if ((body as { version?: unknown }).version !== versionOf(existing)) {
     return json(409, { error: "The list was changed elsewhere. Reload the page and try again." });
   }
-  const { puts, deletes } = planReplace(userId, existing, validation.items);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+  const { puts, deletes } = planReplace(userId, existing, validation.items, today);
 
   await addUsExchanges(puts);
 
