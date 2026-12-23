@@ -307,7 +307,7 @@ const bookmarklet = () =>
   "javascript:(()=>{" +
   "if(!location.hostname.endsWith('tradingview.com'))return alert('Open a stock on TradingView first.');" +
   "const p=location.pathname.match(/\\/symbols\\/([A-Z]+)-([^/]+)/);" +
-  "const t=document.title.match(/^([A-Z0-9.]+)\\s/);" +
+  "const t=document.title.match(/^([A-Z0-9._]+)\\s/);" +
   "const x=[...document.querySelectorAll('[title]')].map(e=>e.title).find(v=>/^[A-Z]+ \\u2014 /.test(v));" +
   "const s=p?p[1]+':'+p[2]:t?(x?x.split(' ')[0]+':':'')+t[1]:'';" +
   "if(!s)return alert('Open a stock on TradingView first.');" +

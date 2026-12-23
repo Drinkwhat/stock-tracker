@@ -104,6 +104,9 @@ const TRADINGVIEW_PREFIX: Record<string, string> = {
   DE: "XETR",
   SW: "SIX",
   MC: "BME",
+  CO: "OMXCOP",
+  WA: "GPW",
+  NS: "NSE",
 };
 
 // US tickers have no suffix, so the prefix comes from the Yahoo exchange code. Without one TradingView
@@ -123,8 +126,9 @@ export function tradingViewUrl(ticker: string, yahooExchange?: string): string |
   if (!symbol) return null;
   const prefix = suffix ? TRADINGVIEW_PREFIX[suffix] : TRADINGVIEW_US_PREFIX[yahooExchange ?? ""];
   if (prefix === undefined) return null;
-  // Yahoo writes share classes with a dash (BRK-B), TradingView with a dot (BRK.B).
-  const tvSymbol = symbol.replaceAll("-", ".");
+  // Yahoo writes share classes with a dash (BRK-B), TradingView with a dot (BRK.B), or an underscore in
+  // Copenhagen and India (PAAL_B).
+  const tvSymbol = symbol.replaceAll("-", suffix === "CO" || suffix === "NS" ? "_" : ".");
   return `https://www.tradingview.com/symbols/${encodeURIComponent(`${prefix}-${tvSymbol}`)}/`;
 }
 
@@ -140,6 +144,9 @@ const YAHOO_SUFFIXES: Record<string, string[]> = {
   XETR: [".DE"],
   SIX: [".SW"],
   BME: [".MC"],
+  OMXCOP: [".CO"],
+  GPW: [".WA"],
+  NSE: [".NS"],
 };
 
 /**
@@ -150,11 +157,11 @@ export async function candidatesForTradingView(
   tvSymbol: string,
   fetchOne: (ticker: string) => Promise<Quote> = fetchQuote,
 ): Promise<Candidate[]> {
-  const [, prefix, symbol] = tvSymbol.trim().toUpperCase().match(/^([A-Z]+):([A-Z0-9.]{1,12})$/) ?? [];
+  const [, prefix, symbol] = tvSymbol.trim().toUpperCase().match(/^([A-Z]+):([A-Z0-9._]{1,12})$/) ?? [];
   const suffixes = prefix ? YAHOO_SUFFIXES[prefix] : undefined;
   if (!suffixes) return [];
-  // Share classes: TradingView BRK.B / BT.A, Yahoo BRK-B / BT-A.L.
-  const base = symbol.replaceAll(".", "-");
+  // Share classes: TradingView BRK.B / BT.A / PAAL_B, Yahoo BRK-B / BT-A.L / PAAL-B.CO.
+  const base = symbol.replace(/[._]/g, "-");
   const wanted = `/symbols/${prefix}-${symbol}/`;
   const quotes = await Promise.allSettled(suffixes.map((suffix) => fetchOne(base + suffix)));
   return quotes.flatMap((result, i) => {
